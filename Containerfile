@@ -18,8 +18,11 @@ LABEL \
         org.opencontainers.image.licenses="MIT"
 
 ARG \
-    UNBOUND_VERSION="release-1.26.2" \
-    UNBOUND_REPO_URL="https://github.com/NLnetLabs/unbound"
+    UNBOUND_VERSION="release-1.26.3" \
+    UNBOUND_REPO_URL="https://github.com/NLnetLabs/unbound" \
+    UNBOUND_UID="5353" \
+    UNBOUND_GID="5353" \
+    GIT_SHA
 
 
 COPY CHANGELOG.md /usr/src/container/CHANGELOG.md
@@ -27,16 +30,25 @@ COPY LICENSE /usr/src/container/LICENSE
 COPY README.md /usr/src/container/README.md
 
 ENV \
-    CONTAINER_ENABLE_SCHEDULING=TRUE \
     IMAGE_NAME="nfrastack/unbound" \
     IMAGE_REPO_URL="https://github.com/nfrastack/container-unbound/"
 
 RUN echo "" && \
+    set -a && \
+    eval "$(nfx info)" && \
+    BUILD_ENV=" \
+                container/CONTAINER_ENABLE_SCHEDULING=TRUE \
+                container/CONTAINER_ENABLE_LOGROTATE=TRUE \
+                10-unbound/CONTAINER_USER_UNBOUND=${UNBOUND_UID} \
+                10-unbound/CONTAINER_GROUP_UNBOUND=${UNBOUND_GID} \
+            " && \
+    nfx build log image && \
     UNBOUND_BUILD_DEPS_ALPINE=" \
                                 bison \
                                 build-base \
                                 expat-dev \
                                 flex \
+                                grep \
                                 hiredis-dev \
                                 libevent-dev \
                                 libmnl-dev \
@@ -63,19 +75,18 @@ RUN echo "" && \
                             " \
                             && \
     \
-    source /container/base/functions/container/build && \
-    container_build_log image && \
-    create_user unbound 5353 unbound 5353 /var/lib/unbound && \
-    package update && \
-    package upgrade && \
-    package install \
+    nfx build log image && \
+    nfx user add --uid "${UNBOUND_UID}" --gid "${UNBOUND_GID}" --group unbound --home /var/lib/unbound --shell /sbin/nologin unbound && \
+    nfx package update && \
+    nfx package upgrade && \
+    nfx package install \
                         UNBOUND_BUILD_DEPS \
                         UNBOUND_RUN_DEPS \
                         && \
-    \
-    clone_git_repo "${UNBOUND_REPO_URL}" "${UNBOUND_VERSION}" && \
-    export CFLAGS="$CFLAGS -flto=auto" && \
-    export LDFLAGS="-lssl -lcrypto" && \
+    nfx build repo clone "${UNBOUND_REPO_URL}" "${UNBOUND_VERSION}" /usr/src/unbound && \
+    cd /usr/src/unbound && \
+    CFLAGS="$CFLAGS -flto=auto" && \
+    LDFLAGS="-lssl -lcrypto" && \
     ./configure \
                 --build="$CBUILD" \
                 --host="$CHOST" \
@@ -83,7 +94,7 @@ RUN echo "" && \
                 --sysconfdir=/etc \
                 --mandir=/usr/share/man \
                 --localstatedir=/var \
-                --with-username=unbound \
+                --with-username="" \
                 --with-run-dir="" \
                 --with-pidfile="" \
                 --with-rootkey-file=/usr/share/dnssec-root/trusted-key.key \
@@ -107,24 +118,26 @@ RUN echo "" && \
                 && \
     \
     sed -i -e '/^LIBS=/s/-lpython.*[[:space:]]/ /' Makefile && \
-    make -j$(nproc)&& \
+    make -j$(getconf _NPROCESSORS_ONLN) && \
     make install && \
-    container_build_log add "Unbound" "${UNBOUND_VERSION}" "${UNBOUND_REPO_URL}" && \
+    strip /usr/sbin/unbound && \
+    cd / && \
+    nfx build log add "Unbound" "${UNBOUND_VERSION}" "${UNBOUND_REPO_URL}" && \
+    nfx package install libcap && \
+    setcap cap_net_bind_service+ep /usr/sbin/unbound && \
+    nfx package remove libcap && \
     \
-    mkdir -p \
-        /container/data/unbound \
-        && \
-    curl -sSL https://www.internic.net/domain/named.cache -o /container/data/unbound/named.cache && \
+    nfx file create-folder --owner unbound:unbound /container/data/unbound && \
+    nfx fetch -o /container/data/unbound/named.cache https://www.internic.net/domain/named.cache && \
+    chmod 644 /container/data/unbound/named.cache && \
     mv /etc/unbound/unbound.conf /container/data/unbound/unbound.conf && \
     chown -R unbound:unbound /container/data/unbound && \
     \
-    package remove \
+    nfx package remove \
                     UNBOUND_BUILD_DEPS \
                     && \
-    package cleanup
-
-EXPOSE \
-        53/udp \
-        53/tcp
+    nfx package cleanup && \
+    nfx build sbom snapshot
 
 COPY rootfs /
+# rebuild verify recipients flow

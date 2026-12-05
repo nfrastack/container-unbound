@@ -1,3 +1,9 @@
+## 4.0.0pre 2026-12-17 <code at nfrastack dot com>
+
+   ### Added
+      - NFX
+      - Unbound 1.26.3
+
 ## 3.0.10 2026-10-20 <code at nfrastack dot com>
 
    ### Added

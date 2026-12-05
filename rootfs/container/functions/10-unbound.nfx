@@ -1,0 +1,343 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = unbound-functions
+manifest_version = 1
+
+[func.unbound_bootstrap_filesystem]
+[func.unbound_bootstrap_filesystem.body.ensure-dirs]
+op = create_folder
+path = ${DATA_PATH},${CONFIG_PATH},${CUSTOM_CONFIG_PATH}
+owner = unbound:unbound
+mode = 755
+on-fail = exit
+
+[func.unbound_configure_certificates]
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_SERVER_PATH%/}/${TLS_SERVER_KEY}=missing]
+[if:file:${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}=exists]
+[func.unbound_configure_certificates.body.tls-server-repair]
+op = remove
+path = ${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_KEY}=missing]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}=exists]
+[func.unbound_configure_certificates.body.tls-control-repair]
+op = remove
+path = ${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-server-dirs]
+op = create_folder
+path = ${TLS_SERVER_PATH},${TLS_CONTROL_PATH}
+owner = unbound:unbound
+mode = 755
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-server-cnf]
+op = write_file
+file = ${TLS_SERVER_PATH%/}/server.cnf
+as = unbound:unbound
+mode = 0600
+text = [req]
+text = default_bits = 3072
+text = default_md = sha256
+text = prompt = no
+text = distinguished_name = req_distinguished_name
+text = x509_extensions = v3_ca
+text = [req_distinguished_name]
+text = commonName = unbound-server
+text = [v3_ca]
+text = subjectKeyIdentifier = hash
+text = authorityKeyIdentifier = keyid:always,issuer:always
+text = basicConstraints = critical,CA:TRUE,pathlen:0
+text = subjectAltName = DNS:unbound-server
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-server-key]
+op = exec
+run-as = ${UNBOUND_USER}
+command = openssl genrsa -out ${TLS_SERVER_PATH%/}/${TLS_SERVER_KEY} 3072
+timeout = 120s
+quiet = true
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-server-cert]
+op = exec
+run-as = ${UNBOUND_USER}
+command = openssl req -new -x509 -key ${TLS_SERVER_PATH%/}/${TLS_SERVER_KEY} -config ${TLS_SERVER_PATH%/}/server.cnf -days 7200 -out ${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}
+timeout = 120s
+quiet = true
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-control-cnf]
+op = write_file
+file = ${TLS_CONTROL_PATH%/}/client.cnf
+as = unbound:unbound
+mode = 0600
+text = [req]
+text = default_bits = 3072
+text = default_md = sha256
+text = prompt = no
+text = distinguished_name = req_distinguished_name
+text = req_extensions = v3_req
+text = [req_distinguished_name]
+text = commonName = unbound-control
+text = [v3_req]
+text = basicConstraints = critical,CA:FALSE
+text = subjectAltName = DNS:unbound-control
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-control-key]
+op = exec
+run-as = ${UNBOUND_USER}
+command = openssl genrsa -out ${TLS_CONTROL_PATH%/}/${TLS_CONTROL_KEY} 3072
+timeout = 120s
+quiet = true
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-control-trust]
+op = exec
+run-as = ${UNBOUND_USER}
+command = openssl x509 -addtrust serverAuth -in ${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT} -out ${TLS_SERVER_PATH%/}/unbound_server_trust.pem
+timeout = 120s
+quiet = true
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-control-csr]
+op = exec
+run-as = ${UNBOUND_USER}
+command = openssl req -new -config ${TLS_CONTROL_PATH%/}/client.cnf -key ${TLS_CONTROL_PATH%/}/${TLS_CONTROL_KEY} -out ${TLS_CONTROL_PATH%/}/client.csr
+timeout = 120s
+quiet = true
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[if:file:${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}=missing]
+[func.unbound_configure_certificates.body.tls-control-sign]
+op = exec
+run-as = ${UNBOUND_USER}
+command = openssl x509 -req -in ${TLS_CONTROL_PATH%/}/client.csr -days 7200 -CA ${TLS_SERVER_PATH%/}/unbound_server_trust.pem -CAkey ${TLS_SERVER_PATH%/}/${TLS_SERVER_KEY} -CAcreateserial -sha256 -extfile ${TLS_CONTROL_PATH%/}/client.cnf -extensions v3_req -out ${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}
+timeout = 120s
+quiet = true
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[func.unbound_configure_certificates.body.tls-perms]
+op = exec
+command = chmod o-rw ${TLS_SERVER_PATH%/}/${TLS_SERVER_KEY} ${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT} ${TLS_CONTROL_PATH%/}/${TLS_CONTROL_KEY} ${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}
+timeout = 30s
+on-fail = warn
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:ENABLE_REMOTE_CONTROL=true]
+[func.unbound_configure_certificates.body.tls-cleanup]
+op = remove
+path = ${TLS_SERVER_PATH%/}/server.cnf,${TLS_CONTROL_PATH%/}/client.cnf,${TLS_CONTROL_PATH%/}/client.csr,${TLS_SERVER_PATH%/}/unbound_server_trust.pem,${TLS_SERVER_PATH%/}/unbound_server.srl,${TLS_CONTROL_PATH%/}/unbound_server.srl,${TLS_SERVER_PATH%/}/unbound_server_trust.srl,${TLS_CONTROL_PATH%/}/unbound_server_trust.srl
+on-fail = warn
+
+[func.unbound_create_configuration]
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:file:${ROOT_HINTS_FILE}=missing]
+[func.unbound_create_configuration.body.root-hints]
+op = install
+src = /container/data/unbound/named.cache
+dest = ${ROOT_HINTS_FILE}
+as = unbound:unbound
+mode = 0644
+on-fail = warn
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:file:${ROOT_HINTS_FILE}=exists]
+[func.unbound_create_configuration.body.root-hints-refresh]
+op = exec
+run-as = ${UNBOUND_USER}
+command = find ${ROOT_HINTS_FILE} -mtime +30 -exec nfx fetch -o ${ROOT_HINTS_FILE} ${ROOT_HINTS_URI} ;
+timeout = 120s
+on-fail = warn
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_create_configuration.body.bools]
+op = transform_var
+from = bool
+as = yesno
+vars = DENY_ANY,ENABLE_IPV4,ENABLE_IPV6,ENABLE_REMOTE_CONTROL,ENABLE_TCP,ENABLE_UDP,HARDEN_DNSSEC_STRIPPED,HARDEN_GLUE,HARDEN_LARGE_QUERIES,HARDEN_SHORT_BUFFER_SIZE,MINIMAL_RESPONSES,NO_QUERY_LOCALHOST,LOG_QUERIES,LOG_REPLIES,LOG_SERVFAIL,LOG_TIME_ASCII,PREFETCH,PREFETCH_KEY,QNAME_MINIMIZATION,RRSET_ROUNDROBIN,SO_REUSE_PORT,STATISTICS_CUMULATIVE,STATISTICS_EXTENDED
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_create_configuration.body.render-config]
+op = write_file
+file = ${CONFIG_PATH%/}/${CONFIG_FILE}
+as = unbound:unbound
+mode = 0644
+text = server:
+text =     access-control: 0.0.0.0/0 allow
+text =     cache-max-negative-ttl: ${CACHE_TTL_MAX_NEGATIVE}
+text =     cache-max-ttl: ${CACHE_TTL_MAX}
+text =     cache-min-ttl: ${CACHE_TTL_MIN}
+text =     deny-any: ${DENY_ANY}
+text =     do-ip4: ${ENABLE_IPV4}
+text =     do-ip6: ${ENABLE_IPV6}
+text =     do-not-query-localhost: ${NO_QUERY_LOCALHOST}
+text =     do-tcp: ${ENABLE_TCP}
+text =     do-udp: ${ENABLE_UDP}
+text =     edns-buffer-size: ${CACHE_SIZE_EDNS}
+text =     extended-statistics: ${STATISTICS_EXTENDED}
+text =     harden-dnssec-stripped: ${HARDEN_DNSSEC_STRIPPED}
+text =     harden-glue: ${HARDEN_GLUE}
+text =     harden-large-queries: ${HARDEN_LARGE_QUERIES}
+text =     harden-short-bufsize: ${HARDEN_SHORT_BUFFER_SIZE}
+text =     interface: ${LISTEN_IP}
+text =     log-queries: ${LOG_QUERIES}
+text =     log-replies: ${LOG_REPLIES}
+text =     log-servfail: ${LOG_SERVFAIL}
+text =     log-time-ascii: ${LOG_TIME_ASCII}
+text =     minimal-responses: ${MINIMAL_RESPONSES}
+text =     msg-buffer-size: ${BUFFER_SIZE_MSG}
+text =     msg-cache-size: ${CACHE_SIZE_MSG}
+text =     msg-cache-slabs: ${CACHE_SLABS_MSG}
+text =     num-queries-per-thread: ${THREADS_QUERIES_PER}
+text =     outgoing-port-permit: "${ACCESS_CONTROL_OUTGOING_PORT_PERMIT}"
+text =     pidfile: "/var/run/unbound.pid"
+text =     port: ${LISTEN_PORT}
+text =     prefetch: ${PREFETCH}
+text =     prefetch-key: ${PREFETCH_KEY}
+text =     qname-minimisation: ${QNAME_MINIMIZATION}
+text =     root-hints: ${ROOT_HINTS_FILE}
+text =     so-reuseport: ${SO_REUSE_PORT}
+text =     statistics-cumulative: ${STATISTICS_CUMULATIVE}
+text =     statistics-interval: ${STATISTICS_INTERVAL}
+text =     target-fetch-policy: "${TARGET_FETCH_POLICY}"
+text =     use-syslog: no
+text =     verbosity: ${LOG_LEVEL}
+text =
+text =     include: ${CUSTOM_CONFIG_PATH%/}/*.conf
+text =
+text = remote-control:
+text =     control-enable: ${ENABLE_REMOTE_CONTROL}
+text =     control-interface: ${REMOTE_CONTROL_LISTEN_IP}
+text =     control-port: ${REMOTE_CONTROL_LISTEN_PORT}
+text =     server-key-file: "${TLS_SERVER_PATH%/}/${TLS_SERVER_KEY}"
+text =     server-cert-file: "${TLS_SERVER_PATH%/}/${TLS_SERVER_CERT}"
+text =     control-key-file: "${TLS_CONTROL_PATH%/}/${TLS_CONTROL_KEY}"
+text =     control-cert-file: "${TLS_CONTROL_PATH%/}/${TLS_CONTROL_CERT}"
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_create_configuration.body.forward-zones]
+op = loop
+from = env-prefix:FORWARD_DOMAIN
+key = NAME
+item = FWD
+[func.unbound_create_configuration.body.forward-zones.body.head]
+op = write_file
+file = ${CUSTOM_CONFIG_PATH%/}/forward-${FWD}.conf
+as = unbound:unbound
+mode = 0644
+text = forward-zone:
+text =   name: "${FWD.NAME}"
+[func.unbound_create_configuration.body.forward-zones.body.addrs]
+op = loop
+from = list:${FWD.IP}
+item = FWDIP
+[func.unbound_create_configuration.body.forward-zones.body.addrs.body.line]
+op = write_file
+file = ${CUSTOM_CONFIG_PATH%/}/forward-${FWD}.conf
+append = true
+text =   forward-addr: ${FWDIP}
+[func.unbound_create_configuration.body.forward-zones.body.tail]
+op = write_file
+file = ${CUSTOM_CONFIG_PATH%/}/forward-${FWD}.conf
+append = true
+text =   forward-first: ${FWD.FALLBACK:-no}
+on-fail = exit
+
+[func.unbound_configure_logging]
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_configure_logging.body.loglevel-info]
+[if:${LOG_LEVEL,,}=info]
+op = env
+set = LOG_LEVEL=1
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_configure_logging.body.loglevel-detailed]
+[if:${LOG_LEVEL,,}=detailed]
+op = env
+set = LOG_LEVEL=2
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_configure_logging.body.loglevel-query]
+[if:${LOG_LEVEL,,}=query]
+op = env
+set = LOG_LEVEL=3
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_configure_logging.body.loglevel-err]
+[if:${LOG_LEVEL,,}=err*]
+op = env
+set = LOG_LEVEL=0
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_configure_logging.body.loglevel-algorithm]
+[if:${LOG_LEVEL,,}=algorithm]
+op = env
+set = LOG_LEVEL=4
+[if:UNBOUND_SETUP_TYPE=auto]
+[func.unbound_configure_logging.body.loglevel-client]
+[if:${LOG_LEVEL,,}=client]
+op = env
+set = LOG_LEVEL=5
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:${LOG_TYPE,,}=file]
+[func.unbound_configure_logging.body.logdir-file]
+op = create_folder
+path = ${LOG_PATH}
+owner = unbound:unbound
+mode = 755
+on-fail = exit
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:${LOG_TYPE,,}=both]
+[func.unbound_configure_logging.body.logdir-both]
+op = create_folder
+path = ${LOG_PATH}
+owner = unbound:unbound
+mode = 755
+on-fail = exit
+
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:${LOG_TYPE,,}=file]
+[func.unbound_configure_logging.body.logrotate-file]
+op = exec
+command = nfx log rotate --register --name unbound --path ${LOG_PATH%/}/${LOG_FILE} --user unbound --group unbound
+timeout = 30s
+on-fail = warn
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:${LOG_TYPE,,}=both]
+[func.unbound_configure_logging.body.logrotate-both]
+op = exec
+command = nfx log rotate --register --name unbound --path ${LOG_PATH%/}/${LOG_FILE} --user unbound --group unbound
+timeout = 30s
+on-fail = warn
+
+[func.unbound_configure_monitoring]
+[if:UNBOUND_SETUP_TYPE=auto]
+[if:CONTAINER_ENABLE_MONITORING=true]
+[if:CONTAINER_MONITORING_BACKEND=zabbix]
+[func.unbound_configure_monitoring.body.monitoring-zabbix]
+op = write_file
+file = ${ZABBIX_CONFIG_PATH%/}/${ZABBIX_CONFIG_FILE}.d/unbound.conf
+text = UserParameter=unbound.get_statistics,echo $(date) ; nfx exec as unbound unbound-control -c ${CONFIG_PATH%/}/${CONFIG_FILE} stats_noreset | sort
+text = UserParameter=unbound.version,unbound -V | head -n1 | cut -d' ' -f2
+on-fail = warn

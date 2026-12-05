@@ -31,6 +31,7 @@ This repository will build a container for [Unbound](https://www.unbound.net). A
 - [Maintenance](#maintenance)
   - [Shell Access](#shell-access)
 - [Support & Maintenance](#support--maintenance)
+- [Security](#security)
 - [License](#license)
 
 ## Installation
@@ -70,7 +71,14 @@ Have a look at the container registries and see what tags are available.
 
 #### Multi-Architecture Support
 
-Images are built for `amd64` by default, with optional support for `arm64` and other architectures.
+Images are built for `amd64` and `arm64`.
+
+#### Rootless Support
+
+Images run rootless two ways: With a user namespace (rootless Podman, Docker userns-remap) everything works as-is. With `--user UID:GID`, use GID `0` (eg `--user $(id -u):0`) so group writable paths stay accessible. User/Group setup is skipped automatically since you are already that UID. See [base image docs](https://github.com/nfrastack/container-base#running-as-rootless) for details.
+
+Running as root (default)? Set `-e CONTAINER_USER_UNBOUND=UID` (see [Users and Groups](#users-and-groups)) to match your host UID so bindmounted files come out owned correctly.
+
 
 ### Quick Start
 
@@ -118,7 +126,7 @@ Below is the complete list of available options that can be used to customize yo
 | `LOG_FILE`           | Log file name                                                          | `unbound.log`         |          |
 | `LOG_LEVEL`          | Log verbosity level                                                    | `info`                |          |
 |                      | `error`, `info`, `detailed`, `query` `algorithm` `client`              |                       |          |
-| `LOG_TYPE`           | Log output type                                                        | `FILE`                |          |
+| `LOG_TYPE`           | Log output type (`both`, `console`, `file`, `none`)                  | `both`                |          |
 | `UNBOUND_USER`       | User to run Unbound as                                                 | `unbound`             | x        |
 
 #### Unbound Configuration
@@ -180,6 +188,8 @@ Below is the complete list of available options that can be used to customize yo
 
 >> Exchange XX for 01,02,03 ....
 
+>> Community mode processes the first 3 forward zones; additional zones need a license (see `Advanced`).
+
 #### Remote Control Configuration
 
 | Parameter                    | Description                      | Default               | Advanced |
@@ -200,6 +210,13 @@ Below is the complete list of available options that can be used to customize yo
 | ----- | --------- | ---- |
 | User  | `unbound` | 5353 |
 | Group | `unbound` | 5353 |
+
+Unbound runs as the `unbound` user (never as root). Port 53 works
+because the binary carries the `cap_net_bind_service` capability.
+
+### Changing the UID/GID
+
+Defaults to 5353:5353. Override at runtime with `-e UNBOUND_UID=1000`. (`CONTAINER_USER_UNBOUND=1000` works too.) Match the UID to whoever owns your bind-mounted files.
 
 ### Networking
 
@@ -224,6 +241,12 @@ For debugging and maintenance, `bash` and `sh` are available in the container.
 - To report bugs, submit a [Bug Report](issues/new). Usage questions will be closed as not-a-bug.
 - Feature requests are welcome, but not guaranteed. For prioritized development, consider a support agreement.
 - Updates are best-effort, with priority given to active production use and support agreements.
+
+## Security
+
+Do not report security issues in the public issue tracker. See
+[SECURITY.md](SECURITY.md) for the private reporting channels, what is in
+scope, and our disclosure policy.
 
 ## License
 
