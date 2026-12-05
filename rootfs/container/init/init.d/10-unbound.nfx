@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: © 2026 Nfrastack <code@nfrastack.com>
+#
+# SPDX-License-Identifier: MIT
+
+[init]
+name = 10-unbound
+manifest_version = 1
+run = sequential
+
+[step.bootstrap_filesystem]
+op = call
+func = bootstrap_filesystem
+on-fail = exit
+
+[step.configure_certificates]
+op = call
+func = configure_certificates
+on-fail = exit
+
+[step.configure_logging]
+op = call
+func = configure_logging
+on-fail = exit
+
+[step.create_configuration]
+op = call
+func = create_configuration
+on-fail = exit
+
+[step.configure_monitoring]
+op = call
+func = configure_monitoring
+on-fail = exit
